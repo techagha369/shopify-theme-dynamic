@@ -1,0 +1,106 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TechAgha Shopify Theme Manager</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}body{font-family:system-ui,Arial,sans-serif;background:#07050d;color:#fff}
+.top{background:#0d0a1a;border-bottom:1px solid #2a1b4d;padding:14px 22px;display:flex;justify-content:space-between;align-items:center}
+.logo{font-size:22px;font-weight:900}.logo span{color:#a855f7}
+.layout{display:grid;grid-template-columns:220px 1fr;min-height:calc(100vh - 57px)}
+.side{background:#0a0616;border-right:1px solid #2a1b4d;padding:16px 10px}
+.side button{display:block;width:100%;text-align:left;background:none;border:0;color:#ddd6fe;padding:10px 14px;border-radius:10px;cursor:pointer}
+.side button.on,.side button:hover{background:#4c1d95;color:#fff}
+.main{padding:26px;max-width:1200px;width:100%;margin:auto}
+.card{background:linear-gradient(160deg,#17102b,#0d0a1a);border:1px solid #3b2566;border-radius:16px;padding:20px;margin-bottom:16px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}.stat b{font-size:28px;color:#c084fc;display:block}
+.btn{background:linear-gradient(135deg,#7c3aed,#a855f7);color:#fff;border:0;padding:10px 20px;border-radius:999px;font-weight:700;cursor:pointer}
+.btn.ghost{background:transparent;border:1px solid #7c3aed}.btn.small{padding:6px 14px;font-size:13px}.btn.danger{background:#dc2626}
+input,select,textarea{width:100%;background:#120c22;border:1px solid #3b2566;color:#fff;border-radius:10px;padding:11px;margin-bottom:12px}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{border-bottom:1px solid #2a1b4d;padding:9px;text-align:left}
+.toolbar{display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap}.toolbar input{width:auto;flex:1;margin:0}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.8);display:none;align-items:center;justify-content:center;padding:16px;z-index:50}
+.modal.open{display:flex}.box{background:#120c22;border:1px solid #7c3aed;border-radius:18px;padding:26px;width:min(540px,100%);max-height:92vh;overflow:auto}
+@media(max-width:800px){.layout{grid-template-columns:1fr}.side{display:flex;flex-wrap:wrap}.side button{width:auto}.stats{grid-template-columns:1fr 1fr}}
+@media print{.top,.side,.toolbar,.btn{display:none}.layout{grid-template-columns:1fr}body{background:#fff;color:#000}}
+</style></head><body>
+<div class="top"><div class="logo">Tech<span>Agha</span> Shopify Theme Manager</div><div id="who"></div></div>
+<div class="layout"><nav class="side" id="side"></nav><main class="main" id="main"></main></div>
+<div class="modal" id="modal"><div class="box" id="modalBox"></div></div>
+<script>
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const csrf=()=>document.cookie.match(/csrftoken=([^;]+)/)?.[1]||'';
+async function api(url,method='GET',data){const r=await fetch(url,{method,headers:{'Content-Type':'application/json','X-CSRFToken':csrf()},
+ body:data?JSON.stringify(data):undefined});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(JSON.stringify(j.error||j));return j}
+const MODULES={stores:['🏬 My Store',['name','domain','currency']],
+products:['🛍️ Products',['store','collection','title','slug','description','price','published']],
+collections:['🗂️ Collections',['store','title','slug','description','published']],
+variants:['🎨 Variants',['product','title','sku','price','stock']],
+carts:['🛒 Cart',['store']],'cart-items':['🧺 Cart Items',['cart','variant','quantity']],
+sections:['🧩 Sections',['store','type','title','position','published']],
+blocks:['🧱 Blocks',['section','type','text','position']],
+menus:['☰ Menus',['store','title','handle']],'menu-items':['🔗 Menu Items',['menu','parent','title','url','position']],
+'theme-settings':['🎛️ Theme Settings',['store','key','value']],
+pages:['📄 Pages',['store','title','slug','body','published']],
+'blog-posts':['✍️ Blog Posts',['store','title','slug','body','published']],
+reviews:['⭐ Reviews',['product','rating','text']],
+'contact-messages':['📩 Contact Messages',['store','name','email','message','is_read']]};
+let view='dashboard',me=null,page=1;
+async function init(){me=await api('/api/auth/me/');
+ document.getElementById('who').innerHTML=me.authenticated?esc(me.username)+' ('+me.role+') <button class="btn small ghost" onclick="logout()">Logout</button>'
+ :'<button class="btn small" onclick="authForm()">Login / Signup</button>';
+ document.getElementById('side').innerHTML=[['dashboard','📊 Dashboard'],...Object.entries(MODULES).map(([k,v])=>[k,v[0]]),['report','🖨️ Printable Report'],['contact','✉️ Contact Form']]
+  .map(n=>`<button class="${view===n[0]?'on':''}" onclick="go('${n[0]}')">${n[1]}</button>`).join('');
+ render();}
+function go(v){view=v;page=1;init()}
+async function logout(){await api('/api/auth/logout/','POST',{});init()}
+function authForm(){openModal(`<h3 style="margin-bottom:14px">Login / Signup</h3>
+ <input id="u" placeholder="Username"><input id="p" type="password" placeholder="Password">
+ <div style="display:flex;gap:10px"><button class="btn" onclick="auth('login')">Login</button>
+ <button class="btn ghost" onclick="auth('signup')">Create Account</button></div><p id="err" style="color:#f87171;margin-top:10px"></p>`)}
+async function auth(kind){try{await api('/api/auth/'+kind+'/','POST',{username:u.value,password:p.value});closeModal();init()}
+ catch(e){document.getElementById('err').textContent=e.message}}
+function openModal(h){modalBox.innerHTML=h+'<button class="btn ghost" style="width:100%;margin-top:12px" onclick="closeModal()">Close</button>';modal.classList.add('open')}
+function closeModal(){modal.classList.remove('open')}
+async function render(){const M=document.getElementById('main');
+ if(view==='dashboard'){if(!me.authenticated){M.innerHTML='<div class="card"><h2>Welcome</h2><p style="color:#c4b5fd;margin:10px 0">Login karein, apna store banayein, products aur theme sections manage karein. Customers sirf apna cart aur reviews dekhte hain.</p><button class="btn" onclick="authForm()">Login / Signup</button></div>';return}
+  const d=await api('/api/dashboard/');
+  M.innerHTML='<h1>Dashboard</h1><p style="color:#c4b5fd;margin:8px 0 20px">Har number database se live ginna jata hai.</p><div class="stats">'+
+  Object.entries(d).map(([k,v])=>`<div class="card stat"><b>${esc(v??0)}</b><small>${esc(k.replaceAll('_',' '))}</small></div>`).join('')+'</div>';return}
+ if(view==='report'){const d=me.authenticated?await api('/api/dashboard/'):{};
+  M.innerHTML='<h1>Store Report</h1><div class="card"><table>'+Object.entries(d).map(([k,v])=>`<tr><td>${esc(k)}</td><td><b>${esc(v??0)}</b></td></tr>`).join('')+
+  '</table></div><button class="btn" onclick="window.print()">Print / Save PDF</button>';return}
+ if(view==='contact'){const stores=await api('/api/stores/');
+  M.innerHTML=`<h1>Contact Us</h1><div class="card"><form onsubmit="sendContact(event)">
+  <select id="cStore">${stores.results.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select>
+  <input required id="cName" placeholder="Your name"><input required type="email" id="cEmail" placeholder="Email">
+  <textarea required id="cMsg" placeholder="Message"></textarea><button class="btn">Send Message</button>
+  <p id="cOk" style="color:#4ade80;margin-top:10px"></p></form></div>`;return}
+ const [label,fields]=MODULES[view];
+ M.innerHTML=`<h1>${label}</h1><div class="toolbar" style="margin-top:16px">
+ <input id="q" placeholder="Search..." oninput="loadRows()"><button class="btn" onclick="editRow()">+ Add New</button></div>
+ <div id="rows">Loading...</div>`;loadRows();}
+async function loadRows(){const [label,fields]=MODULES[view];const q=document.getElementById('q')?.value||'';
+ try{const d=await api(`/api/${view}/?search=${encodeURIComponent(q)}&page=${page}&page_size=20`);
+ document.getElementById('rows').innerHTML=`<div class="card" style="overflow:auto"><p style="color:#c4b5fd;margin-bottom:10px">Total: ${d.count} · Page ${d.page}/${d.pages}</p>
+ <table><tr><th>ID</th>${fields.map(f=>`<th>${f}</th>`).join('')}<th></th></tr>
+ ${d.results.map(r=>`<tr><td>${r.id}</td>${fields.map(f=>`<td>${esc(typeof r[f]==='object'?JSON.stringify(r[f]):r[f])}</td>`).join('')}
+ <td style="white-space:nowrap"><button class="btn small" onclick='editRow(${JSON.stringify(r)})'>Edit</button>
+ <button class="btn small danger" onclick="delRow(${r.id})">Delete</button></td></tr>`).join('')}</table>
+ <div style="margin-top:14px;display:flex;gap:10px"><button class="btn small ghost" onclick="page=Math.max(1,page-1);loadRows()">← Prev</button>
+ <button class="btn small ghost" onclick="page++;loadRows()">Next →</button></div></div>`}
+ catch(e){document.getElementById('rows').innerHTML='<div class="card">'+esc(e.message)+'</div>'}}
+function editRow(r){const [label,fields]=MODULES[view];
+ openModal(`<h3 style="margin-bottom:14px">${r?'Edit':'Add'} ${label}</h3><form onsubmit="saveRow(event,${r?r.id:'null'})">
+ ${fields.map(f=>`<label style="color:#c4b5fd;font-size:13px">${f}</label><input id="f_${f}" value="${esc(r?(typeof r[f]==='object'?JSON.stringify(r[f]):r[f]??''):'' )}">`).join('')}
+ <button class="btn" style="width:100%">Save</button><p id="err" style="color:#f87171;margin-top:10px"></p></form>`)}
+async function saveRow(e,id){e.preventDefault();const [label,fields]=MODULES[view];const data={};
+ fields.forEach(f=>{let v=document.getElementById('f_'+f).value;
+  if(v==='true')v=true;else if(v==='false')v=false;else if(v!==''&&!isNaN(v)&&f!=='slug'&&f!=='sku'&&f!=='domain')v=Number(v);
+  if(f==='value'||f==='settings'){try{v=JSON.parse(v||'{}')}catch(_){}}
+  if(v!=='')data[f]=v});
+ try{await api(id?`/api/${view}/${id}/`:`/api/${view}/`,id?'PUT':'POST',data);closeModal();loadRows()}
+ catch(err){document.getElementById('err').textContent=err.message}}
+async function delRow(id){if(!confirm('Delete kar dein?'))return;try{await api(`/api/${view}/${id}/`,'DELETE');loadRows()}catch(e){alert(e.message)}}
+async function sendContact(e){e.preventDefault();await api('/api/contact-messages/','POST',
+ {store:+cStore.value,name:cName.value,email:cEmail.value,message:cMsg.value});
+ document.getElementById('cOk').textContent='✅ Message mil gaya, shukriya!';e.target.reset()}
+init();
+</script></body></html>
