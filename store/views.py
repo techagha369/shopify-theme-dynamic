@@ -8,6 +8,7 @@ from django.db.models import Q, Count, Sum, Avg
 from django.http import JsonResponse
 from django.shortcuts import render, get_object_or_404
 from django.views.decorators.http import require_http_methods
+from django.views.decorators.csrf import ensure_csrf_cookie
 from . import models as m
 
 User = get_user_model()
@@ -228,4 +229,5 @@ def upload_product_image(request, pk):
     product.image = f; product.save()
     return JsonResponse({'image': product.image.url})
 
+@ensure_csrf_cookie
 def home(request): return render(request, 'index.html')
